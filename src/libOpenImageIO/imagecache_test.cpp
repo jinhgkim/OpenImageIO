@@ -653,9 +653,62 @@ test_attribute_span_size()
 
 
 
-int
-main(int /*argc*/, char* /*argv*/[])
+// One byte too small for a TypeInt. These are contract violations.
+static void
+death_attribute_too_small()
 {
+    auto ic = ImageCache::create(false);
+    std::vector<std::byte> in(TypeInt.size() - 1);
+    ic->attribute("max_errors_per_file", TypeInt, cspan<std::byte>(in));
+}
+
+
+
+static void
+death_getattribute_too_small()
+{
+    auto ic = ImageCache::create(false);
+    std::vector<std::byte> out(TypeInt.size() - 1);
+    ic->getattribute("max_errors_per_file", TypeInt, make_span(out));
+}
+
+
+
+static void
+death_get_image_info_too_small()
+{
+    auto ic = ImageCache::create(false);
+    std::vector<std::byte> out(TypeInt.size() - 1);
+    ic->get_image_info(ustring("nonexistent.tif"), 0, 0, ustring("resolution"),
+                       TypeInt, make_span(out));
+}
+
+
+
+static void
+test_span_size_death()
+{
+#if OIIO_ASSERTION_RESPONSE_DEFAULT == OIIO_ASSERTION_RESPONSE_ENFORCE
+    Strutil::print("\nTesting that too-small spans abort\n");
+    OIIO_CHECK_DEATH("attribute_too_small",
+                     "Contract assertion failed: value.size_bytes()");
+    OIIO_CHECK_DEATH("getattribute_too_small",
+                     "Contract assertion failed: value.size_bytes()");
+    OIIO_CHECK_DEATH("get_image_info_too_small",
+                     "Contract assertion failed: data.size_bytes()");
+#endif
+}
+
+
+
+int
+main(int argc, char* argv[])
+{
+    OIIO_DEATH_TEST_CASES(
+        argc, argv, { "attribute_too_small", death_attribute_too_small },
+        { "getattribute_too_small", death_getattribute_too_small },
+        { "get_image_info_too_small", death_get_image_info_too_small });
+
     create_temp_textures();
 
     test_get_pixels_cachechannels(0, 10);
@@ -673,6 +726,7 @@ main(int /*argc*/, char* /*argv*/[])
     test_resolve_filename();
     test_get_image_info_span();
     test_attribute_span_size();
+    test_span_size_death();
     test_get_cache_dimensions();
     test_autotile_chunks();
 

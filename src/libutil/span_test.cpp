@@ -560,9 +560,72 @@ benchmark_span()
 
 
 
+static void
+death_abort_with_message()
+{
+    Strutil::print(stderr, "about to abort\n");
+    std::fflush(stderr);
+    std::abort();
+}
+
+
+
+static void
+death_returns_normally()
+{
+}
+
+
+
+static void
+death_span_index_past_end()
+{
+    std::vector<float> vec { 1, 2, 3 };
+    span<float> s(vec);
+    DoNotOptimize(s[3]);
+}
+
+
+
+static void
+test_death_test()
+{
+    Strutil::print("\nTesting death tests\n");
+
+    // Positive control: a plain abort() counts as death, and its output is
+    // captured.
+    OIIO_CHECK_DEATH("abort_with_message", "about to abort");
+    auto r = pvt::run_death_test("abort_with_message");
+    OIIO_CHECK_ASSERT(r.spawned);
+    OIIO_CHECK_EQUAL(r.exit_code, int(pvt::DeathTestAborted));
+    OIIO_CHECK_ASSERT(pvt::death_test_passed(r, "about to abort"));
+    OIIO_CHECK_FALSE(pvt::death_test_passed(r, "text that was not printed"));
+
+    // A case that returns, or one that doesn't exist, must not pass.
+    r = pvt::run_death_test("returns_normally");
+    OIIO_CHECK_ASSERT(r.spawned);
+    OIIO_CHECK_EQUAL(r.exit_code, int(pvt::DeathTestDidNotDie));
+    OIIO_CHECK_FALSE(pvt::death_test_passed(r, ""));
+    r = pvt::run_death_test("no_such_case");
+    OIIO_CHECK_EQUAL(r.exit_code, int(pvt::DeathTestUnknownCase));
+    OIIO_CHECK_FALSE(pvt::death_test_passed(r, ""));
+
+#if OIIO_ASSERTION_RESPONSE_DEFAULT == OIIO_ASSERTION_RESPONSE_ENFORCE
+    OIIO_CHECK_DEATH("span_index_past_end",
+                     "Contract assertion failed: idx < m_size");
+#endif
+}
+
+
+
 int
 main(int argc, char* argv[])
 {
+    OIIO_DEATH_TEST_CASES(argc, argv,
+                          { "abort_with_message", death_abort_with_message },
+                          { "returns_normally", death_returns_normally },
+                          { "span_index_past_end", death_span_index_past_end });
+
     // For the sake of test time, reduce the default number of benchmarking
     // trials and iterations for DEBUG, CI, and code coverage builds. Explicit
     // use of --iters or --trials will override this, since it comes before
@@ -593,6 +656,7 @@ main(int argc, char* argv[])
     test_spancpy();
     test_spanset();
     test_spanzero();
+    test_death_test();
     benchmark_span();
 
     return unit_test_failures;
